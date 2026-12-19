@@ -11,7 +11,6 @@ import React, {
 
 import SendWhiteIcon from "../icons/send-white.svg";
 import BrainIcon from "../icons/brain.svg";
-import RenameIcon from "../icons/rename.svg";
 import EditIcon from "../icons/rename.svg";
 import ExportIcon from "../icons/share.svg";
 import ReturnIcon from "../icons/return.svg";
@@ -22,10 +21,7 @@ import LoadingIcon from "../icons/three-dots.svg";
 import LoadingButtonIcon from "../icons/loading.svg";
 import PromptIcon from "../icons/prompt.svg";
 import MaskIcon from "../icons/mask.svg";
-import MaxIcon from "../icons/max.svg";
-import MinIcon from "../icons/min.svg";
 import ResetIcon from "../icons/reload.svg";
-import ReloadIcon from "../icons/reload.svg";
 import BreakIcon from "../icons/break.svg";
 import SettingsIcon from "../icons/chat-settings.svg";
 import DeleteIcon from "../icons/clear.svg";
@@ -114,7 +110,6 @@ import { useMaskStore } from "../store/mask";
 import { ChatCommandPrefix, useChatCommand, useCommand } from "../command";
 import { prettyObject } from "../utils/format";
 import { ExportMessageModal } from "./exporter";
-import { getClientConfig } from "../config/client";
 import { useAllModels } from "../utils/hooks";
 import { ClientApi, MultimodalContent } from "../client/api";
 import { createTTSPlayer } from "../utils/audio";
@@ -407,47 +402,12 @@ export function ChatAction(props: {
   icon: JSX.Element;
   onClick: () => void;
 }) {
-  const iconRef = useRef<HTMLDivElement>(null);
-  const textRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState({
-    full: 16,
-    icon: 16,
-  });
-
-  function updateWidth() {
-    if (!iconRef.current || !textRef.current) return;
-    const getWidth = (dom: HTMLDivElement) => dom.getBoundingClientRect().width;
-    const textWidth = getWidth(textRef.current);
-    const iconWidth = getWidth(iconRef.current);
-    setWidth({
-      full: textWidth + iconWidth,
-      icon: iconWidth,
-    });
-  }
-
   return (
-    <div
-      className={clsx(styles["chat-input-action"], "clickable")}
-      onClick={() => {
-        props.onClick();
-        setTimeout(updateWidth, 1);
-      }}
-      onMouseEnter={updateWidth}
-      onTouchStart={updateWidth}
-      style={
-        {
-          "--icon-width": `${width.icon}px`,
-          "--full-width": `${width.full}px`,
-        } as React.CSSProperties
-      }
-    >
-      <div ref={iconRef} className={styles["icon"]}>
-        {props.icon}
-      </div>
-      <div className={styles["text"]} ref={textRef}>
-        {props.text}
-      </div>
-    </div>
+    <button type="button" className={styles["chat-input-action"]}
+      title={props.text} aria-label={props.text} onClick={props.onClick}>
+      <span className={styles["icon"]}>{props.icon}</span>
+      <span className={styles["text"]}>{props.text}</span>
+    </button>
   );
 }
 
@@ -625,24 +585,67 @@ export function ChatActions(props: {
             icon={<BottomIcon />}
           />
         )}
-        {props.hitBottom && (
-          <ChatAction
-            onClick={props.showPromptModal}
-            text={Locale.Chat.InputActions.Settings}
-            icon={<SettingsIcon />}
-          />
-        )}
-
         {currentModel.startsWith("gpt-6") && (
-          <ChatAction onClick={cycleAisEffort} text={"Rozumowanie: " + aisEffort} icon={<SettingsIcon />} />
+          <ChatAction onClick={cycleAisEffort} text={"Rozumowanie: " + (aisEffort === "high" ? "Dokładne" : aisEffort === "medium" ? "Normalne" : "Szybkie")} icon={<BrainIcon />} />
         )}
         {showUploadImage && (
           <ChatAction
             onClick={props.uploadImage}
-            text={currentModel.startsWith("gpt-6") ? "Zdjęcie lub plik tekstowy" : Locale.Chat.InputActions.UploadImage}
+            text={currentModel.startsWith("gpt-6") ? "Załącz" : Locale.Chat.InputActions.UploadImage}
             icon={props.uploading ? <LoadingButtonIcon /> : <ImageIcon />}
           />
         )}
+        <ChatAction
+          onClick={() => setShowModelSelector(true)}
+          text={currentModelName || currentModel}
+          icon={<RobotIcon />}
+        />
+
+        {showModelSelector && (
+          <Selector
+            defaultSelectedValue={`${currentModel}@${currentProviderName}`}
+            items={models.map((m) => ({
+              title: `${m.displayName}${
+                m?.provider?.providerName
+                  ? " (" + m?.provider?.providerName + ")"
+                  : ""
+              }`,
+              value: `${m.name}@${m?.provider?.providerName}`,
+            }))}
+            onClose={() => setShowModelSelector(false)}
+            onSelection={(s) => {
+              if (s.length === 0) return;
+              const [model, providerName] = getModelProvider(s[0]);
+              chatStore.updateTargetSession(session, (session) => {
+                session.mask.modelConfig.model = model as ModelType;
+                session.mask.modelConfig.providerName =
+                  providerName as ServiceProvider;
+                session.mask.syncGlobalConfig = false;
+              });
+              if (providerName == "ByteDance") {
+                const selectedModel = models.find(
+                  (m) =>
+                    m.name == model &&
+                    m?.provider?.providerName == providerName,
+                );
+                showToast(selectedModel?.displayName ?? "");
+              } else {
+                showToast(model);
+              }
+            }}
+          />
+        )}
+
+        <details className={styles["ais-tools"]}>
+          <summary>Narzędzia <span aria-hidden="true">⌄</span></summary>
+          <div className={styles["ais-tools-menu"]}>
+            <ChatAction onClick={props.showPromptModal} text="Ustawienia rozmowy" icon={<SettingsIcon />} />
+            {currentModel.startsWith("gpt-6") && (
+              <ChatAction text="Utwórz obraz" icon={<ImageIcon />} onClick={() => props.setUserInput("Wygeneruj obraz: ")} />
+            )}
+            {currentModel.startsWith("gpt-6") && (
+              <ChatAction text="Wyszukaj w internecie" icon={<PromptIcon />} onClick={() => props.setUserInput("Wyszukaj w internecie: ")} />
+            )}
         <ChatAction
           onClick={nextTheme}
           text={Locale.Chat.InputActions.Theme[theme]}
@@ -687,47 +690,6 @@ export function ChatActions(props: {
             });
           }}
         />
-
-        <ChatAction
-          onClick={() => setShowModelSelector(true)}
-          text={currentModelName}
-          icon={<RobotIcon />}
-        />
-
-        {showModelSelector && (
-          <Selector
-            defaultSelectedValue={`${currentModel}@${currentProviderName}`}
-            items={models.map((m) => ({
-              title: `${m.displayName}${
-                m?.provider?.providerName
-                  ? " (" + m?.provider?.providerName + ")"
-                  : ""
-              }`,
-              value: `${m.name}@${m?.provider?.providerName}`,
-            }))}
-            onClose={() => setShowModelSelector(false)}
-            onSelection={(s) => {
-              if (s.length === 0) return;
-              const [model, providerName] = getModelProvider(s[0]);
-              chatStore.updateTargetSession(session, (session) => {
-                session.mask.modelConfig.model = model as ModelType;
-                session.mask.modelConfig.providerName =
-                  providerName as ServiceProvider;
-                session.mask.syncGlobalConfig = false;
-              });
-              if (providerName == "ByteDance") {
-                const selectedModel = models.find(
-                  (m) =>
-                    m.name == model &&
-                    m?.provider?.providerName == providerName,
-                );
-                showToast(selectedModel?.displayName ?? "");
-              } else {
-                showToast(model);
-              }
-            }}
-          />
-        )}
 
         {supportsCustomSize(currentModel) && (
           <ChatAction
@@ -848,6 +810,8 @@ export function ChatActions(props: {
           />
         )}
         {!isMobileScreen && <MCPAction />}
+          </div>
+        </details>
       </>
       <div className={styles["chat-input-actions-end"]}>
         {config.realtimeConfig.enable && (
@@ -1015,7 +979,7 @@ function ChatContent() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [userInput, setUserInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const { submitKey, shouldSubmit } = useSubmitHandler();
+  const { shouldSubmit } = useSubmitHandler();
   const scrollRef = useRef<HTMLDivElement>(null);
   const isScrolledToBottom = scrollRef?.current
     ? Math.abs(
@@ -1451,10 +1415,8 @@ function ChatContent() {
 
   const [showPromptModal, setShowPromptModal] = useState(false);
 
-  const clientConfig = useMemo(() => getClientConfig(), []);
 
   const autoFocus = !isMobileScreen; // wont auto focus on mobile screen
-  const showMaxIcon = !isMobileScreen && !clientConfig?.isApp;
 
   useCommand({
     fill: setUserInput,
@@ -1734,33 +1696,8 @@ function ChatContent() {
             >
               {!session.topic ? DEFAULT_TOPIC : session.topic}
             </div>
-            <div className="window-header-sub-title">
-              {Locale.Chat.SubTitle(session.messages.length)}
-            </div>
           </div>
           <div className="window-actions">
-            <div className="window-action-button">
-              <IconButton
-                icon={<ReloadIcon />}
-                bordered
-                title={Locale.Chat.Actions.RefreshTitle}
-                onClick={() => {
-                  showToast(Locale.Chat.Actions.RefreshToast);
-                  chatStore.summarizeSession(true, session);
-                }}
-              />
-            </div>
-            {!isMobileScreen && (
-              <div className="window-action-button">
-                <IconButton
-                  icon={<RenameIcon />}
-                  bordered
-                  title={Locale.Chat.EditMessage.Title}
-                  aria={Locale.Chat.EditMessage.Title}
-                  onClick={() => setIsEditingMessage(true)}
-                />
-              </div>
-            )}
             <div className="window-action-button">
               <IconButton
                 icon={<ExportIcon />}
@@ -1771,21 +1708,6 @@ function ChatContent() {
                 }}
               />
             </div>
-            {showMaxIcon && (
-              <div className="window-action-button">
-                <IconButton
-                  icon={config.tightBorder ? <MinIcon /> : <MaxIcon />}
-                  bordered
-                  title={Locale.Chat.Actions.FullScreen}
-                  aria={Locale.Chat.Actions.FullScreen}
-                  onClick={() => {
-                    config.update(
-                      (config) => (config.tightBorder = !config.tightBorder),
-                    );
-                  }}
-                />
-              </div>
-            )}
           </div>
 
           <PromptToast
@@ -1806,10 +1728,25 @@ function ChatContent() {
                 setAutoScroll(false);
               }}
             >
+              {session.messages.length === 0 && session.mask.context.length === 0 && accessStore.isAuthorized() && !isLoading ? (
+                <div className={styles["ais-welcome"]}>
+                  <span className={styles["ais-welcome-mark"]} aria-hidden="true">A</span>
+                  <h1>Co dziś stworzymy?</h1>
+                  <div className={styles["ais-suggestions"]}>
+                    {["Pomóż mi coś napisać", "Wyjaśnij trudne zagadnienie", "Wygeneruj obraz: ", "Pomóż mi napisać kod"].map((prompt) => (
+                      <button key={prompt} type="button" onClick={() => {
+                        setUserInput(prompt);
+                        inputRef.current?.focus();
+                      }}>{prompt.trim()}</button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               {messages
                 // TODO
                 // .filter((m) => !m.isMcpResponse)
                 .map((message, i) => {
+                  if (i < context.length && message.content === BOT_HELLO.content) return null;
                   const isUser = message.role === "user";
                   const isContext = i < context.length;
                   const showActions =
@@ -2110,7 +2047,7 @@ function ChatContent() {
                   id="chat-input"
                   ref={inputRef}
                   className={styles["chat-input"]}
-                  placeholder={Locale.Chat.Input(submitKey)}
+                  placeholder="Napisz wiadomość do AIS…"
                   onInput={(e) => onInput(e.currentTarget.value)}
                   value={userInput}
                   onKeyDown={onInputKeyDown}
@@ -2149,7 +2086,8 @@ function ChatContent() {
                 )}
                 <IconButton
                   icon={<SendWhiteIcon />}
-                  text={Locale.Chat.Send}
+                  aria="Wyślij wiadomość"
+                  title="Wyślij wiadomość"
                   className={styles["chat-input-send"]}
                   type="primary"
                   onClick={() => doSubmit(userInput)}
