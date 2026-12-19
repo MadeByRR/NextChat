@@ -2,8 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 
 async function handle(
   req: NextRequest,
-  { params }: { params: { action: string; key: string[] } },
+  {
+    params: pendingParams,
+  }: { params: Promise<{ action: string; key: string[] }> },
 ) {
+  const params = await pendingParams;
   const requestUrl = new URL(req.url);
   const endpoint = requestUrl.searchParams.get("endpoint");
 
@@ -70,4 +73,4 @@ export const POST = handle;
 export const GET = handle;
 export const OPTIONS = handle;
 
-export const runtime = "edge";
+export const runtime = "nodejs";
