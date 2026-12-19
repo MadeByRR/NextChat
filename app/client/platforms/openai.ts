@@ -36,6 +36,7 @@ import {
   SpeechOptions,
 } from "../api";
 import Locale from "../../locales";
+import { aisResponsesChat, isAISModel } from "./ais-responses";
 import { getClientConfig } from "@/app/config/client";
 import {
   getMessageTextContent,
@@ -184,6 +185,9 @@ export class ChatGPTApi implements LLMApi {
   }
 
   async chat(options: ChatOptions) {
+    if (isAISModel(options.config.model) && options.config.providerName !== ServiceProvider.Azure && !getClientConfig()?.isApp) {
+      return aisResponsesChat(options);
+    }
     const modelConfig = {
       ...useAppConfig.getState().modelConfig,
       ...useChatStore.getState().currentSession().mask.modelConfig,
