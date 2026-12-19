@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
   const effort = body.effort && efforts.has(body.effort) ? body.effort : "low";
   const payload = {
     model: body.model,
-    input,
+    input: input.map(msg => msg.role === "assistant" ? {role: msg.role, content: msg.content.map(p => "text" in p ? p.text : "").join("\n")} : msg),
     stream: true,
     store: false,
     reasoning: { effort },
