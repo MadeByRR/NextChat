@@ -556,6 +556,17 @@ export function ChatActions(props: {
   const [showModelSelector, setShowModelSelector] = useState(false);
   const [showPluginSelector, setShowPluginSelector] = useState(false);
   const [showUploadImage, setShowUploadImage] = useState(false);
+  const [aisEffort, setAisEffort] = useState("low");
+  useEffect(() => {
+    const saved = localStorage.getItem("ais-reasoning");
+    if (saved && ["low", "medium", "high"].includes(saved)) setAisEffort(saved);
+  }, []);
+  function cycleAisEffort() {
+    const levels = ["low", "medium", "high"];
+    const next = levels[(levels.indexOf(aisEffort) + 1) % levels.length];
+    localStorage.setItem("ais-reasoning", next);
+    setAisEffort(next);
+  }
 
   const [showSizeSelector, setShowSizeSelector] = useState(false);
   const [showQualitySelector, setShowQualitySelector] = useState(false);
@@ -622,10 +633,13 @@ export function ChatActions(props: {
           />
         )}
 
+        {currentModel.startsWith("gpt-6") && (
+          <ChatAction onClick={cycleAisEffort} text={"Rozumowanie: " + aisEffort} icon={<SettingsIcon />} />
+        )}
         {showUploadImage && (
           <ChatAction
             onClick={props.uploadImage}
-            text={Locale.Chat.InputActions.UploadImage}
+            text={currentModel.startsWith("gpt-6") ? "Zdjęcie lub plik tekstowy" : Locale.Chat.InputActions.UploadImage}
             icon={props.uploading ? <LoadingButtonIcon /> : <ImageIcon />}
           />
         )}
@@ -1562,14 +1576,25 @@ function ChatContent() {
         const fileInput = document.createElement("input");
         fileInput.type = "file";
         fileInput.accept =
-          "image/png, image/jpeg, image/webp, image/heic, image/heif";
+          "image/png, image/jpeg, image/webp, image/heic, image/heif,.txt,.md,.csv,.json";
         fileInput.multiple = true;
-        fileInput.onchange = (event: any) => {
+        fileInput.onchange = async (event: any) => {
           setUploading(true);
-          const files = event.target.files;
+          const chosen: File[] = Array.from(event.target.files);
+          const files: File[] = [];
+          for (const file of chosen.slice(0, 3)) {
+            if (/\.(txt|md|csv|json)$/i.test(file.name)) {
+              if (file.size > 100000) { showToast("Plik tekstowy przekracza 100 KB"); continue; }
+              try {
+                const value = await file.text();
+                setUserInput(prev => prev + "\n\n[Załącznik: " + file.name + "]\n" + value);
+              } catch { showToast("Nie udało się odczytać pliku"); }
+            } else { files.push(file); }
+          }
+          if (!files.length) { setUploading(false); res([]); return; }
           const imagesData: string[] = [];
           for (let i = 0; i < files.length; i++) {
-            const file = event.target.files[i];
+            const file = files[i];
             uploadImageRemote(file)
               .then((dataUrl) => {
                 imagesData.push(dataUrl);
@@ -2021,6 +2046,11 @@ function ChatContent() {
                                 )}
                               </div>
                             )}
+                            {!isUser && getMessageImages(message).map((image, index) => (
+                              <a key={"download-" + index} href={image} download={"AIS-" + (index + 1) + ".png"} style={{display:"inline-block",margin:"8px 8px 0 0",fontSize:"12px"}}>
+                                Pobierz obraz {index + 1}
+                              </a>
+                            ))}
                           </div>
                           {message?.audio_url && (
                             <div className={styles["chat-message-audio"]}>
