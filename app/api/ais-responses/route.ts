@@ -78,11 +78,17 @@ export async function POST(req: NextRequest) {
       headers: {"Authorization": "Bearer " + key, "Content-Type": "application/json"},
       body: JSON.stringify(payload),
       signal: req.signal,
-      redirect: "error",
+      redirect: "manual",
+      cache: "no-store",
     });
+    // Do not follow redirects with the API credential. Cloudflare’s older compatibility date does not support redirect: "error".
+    if (result.status >= 300 && result.status < 400) return fail("Unexpected OpenAI redirect", 502);
     return new Response(result.body, {status:result.status,headers:{
       "Content-Type":result.headers.get("content-type") || "application/json",
       "Cache-Control":"no-store", "X-Accel-Buffering":"no"
     }});
-  } catch { return fail("OpenAI request failed", 502); }
+  } catch (error) {
+    console.error("[AIS Responses] Transport failure:", error instanceof Error ? error.name : "UnknownError");
+    return fail("Connection to OpenAI failed (transport error). Please retry.", 502);
+  }
 }
