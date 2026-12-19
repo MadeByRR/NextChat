@@ -6,10 +6,10 @@
 
   /* color */
   --white: white;
-  --black: rgb(48, 48, 48);
+  --black: #23232a;
   --gray: rgb(250, 250, 250);
-  --primary: rgb(29, 147, 171);
-  --second: rgb(231, 248, 255);
+  --primary: #6254c7;
+  --second: #f0eef9;
   --hover-color: #f3f3f3;
   --bar-color: rgba(0, 0, 0, 0.1);
   --theme-color: var(--gray);
@@ -26,11 +26,11 @@
   --theme: dark;
 
   /* color */
-  --white: rgb(30, 30, 30);
-  --black: rgb(187, 187, 187);
-  --gray: rgb(21, 21, 21);
-  --primary: rgb(29, 147, 171);
-  --second: rgb(27 38 42);
+  --white: #1d1d23;
+  --black: #e8e7ed;
+  --gray: #17171c;
+  --primary: #9c92ff;
+  --second: #302d3c;
   --hover-color: #323232;
 
   --bar-color: rgba(255, 255, 255, 0.1);
@@ -398,4 +398,12 @@ pre {
 
 .copyable {
   user-select: text;
+}
+
+/* AIS interface */
+:root { --window-width: 100vw; --window-height: var(--full-height); }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", sans-serif; }
+body button:focus-visible, body summary:focus-visible, body a:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
 }

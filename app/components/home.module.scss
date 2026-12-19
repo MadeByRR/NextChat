@@ -347,3 +347,70 @@
 .rtl-screen {
   direction: rtl;
 }
+
+/* AIS navigation and full-window shell */
+.container, .tight-container {
+  width: 100vw;
+  height: var(--full-height);
+  max-width: none;
+  max-height: none;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.sidebar {
+  background: var(--gray);
+  padding: 18px 12px 12px;
+  box-shadow: none;
+  border-right: var(--border-in-light);
+  flex-shrink: 0;
+}
+.sidebar-header {
+  padding: 4px 8px 20px;
+  justify-content: flex-start;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.sidebar-title { font-size: 19px; font-weight: 650; letter-spacing: .04em; }
+.sidebar-sub-title { display: none; }
+.ais-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #6254c7;
+  color: #fff;
+  font-weight: 700;
+  font-size: 18px;
+}
+.ais-navigation { display: grid; gap: 5px; margin-bottom: 20px; }
+.ais-navigation button, .sidebar-tail button {
+  justify-content: flex-start;
+  min-height: 38px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  box-shadow: none;
+  background: transparent;
+  color: var(--black);
+}
+.ais-navigation button:hover, .sidebar-tail button:hover { background: var(--hover-color); }
+.ais-navigation .ais-new-chat { background: var(--second); font-weight: 600; }
+.ais-history-label { font-size: 12px; opacity: .7; font-weight: 600; padding: 0 10px 10px; }
+.chat-item { background: transparent; padding: 10px 12px; border: 0; box-shadow: none; margin-bottom: 2px; border-radius: 8px; }
+.chat-item-title { font-weight: 450; font-size: 13px; }
+.chat-item-selected { background: var(--second); }
+.chat-item-info { display: none; }
+.sidebar-tail { border-top: var(--border-in-light); padding-top: 10px; }
+.window-content { min-width: 0; flex: 1; }
+.narrow-sidebar { padding: 10px 5px; }
+.narrow-sidebar .sidebar-header { justify-content: center; padding: 5px 0 20px; }
+.narrow-sidebar .ais-navigation button { justify-content: center; padding: 8px 2px; }
+@media only screen and (max-width: 600px) {
+  .sidebar { padding: 20px 16px max(16px, env(safe-area-inset-bottom)); }
+  .sidebar-drag { display: none; }
+  .chat-item-delete { opacity: .65; }
+}
