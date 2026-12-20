@@ -22,7 +22,8 @@ function cite(part: OutputPart) {
     const title = (a.title || "Źródło").replace(/[\[\]<>\n]/g," ").slice(0,100);
     text = text.slice(0,pos) + " ([" + title + "](" + url + "))" + text.slice(pos);
   }
-  return text;
+  // The actual file links are attached by our server, never use inaccessible sandbox URLs.
+  return text.replace(/\[([^\]\n]{1,250})\]\(sandbox:[^)\n]+\)/g, "$1");
 }
 
 export async function aisResponsesChat(options: ChatOptions) {
@@ -76,6 +77,8 @@ export async function aisResponsesChat(options: ChatOptions) {
       const event=JSON.parse(data);
       if(event.type==="response.output_text.delta" && typeof event.delta==="string"){
         partial+=event.delta; options.onUpdate?.(partial,event.delta);
+      } else if(event.type==="response.code_interpreter_call.in_progress" || event.type==="response.code_interpreter_call.interpreting"){
+        if (!partial) options.onUpdate?.("Przygotowuję pliki lub analizę…", "");
       } else if(event.type==="response.completed"){
         final=event.response;
       } else if(event.type==="response.failed" || event.type==="response.incomplete" || event.type==="error"){
