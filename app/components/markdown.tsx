@@ -291,6 +291,9 @@ function MarkdownContentInner(props: { content: string }) {
         p: (pProps) => <p {...pProps} dir="auto" />,
         a: (aProps) => {
           const href = aProps.href || "";
+          if (/^\/api\/ais-responses\?download=[a-f0-9]{64}$/.test(href)) {
+            return <a {...aProps} target="_self" download rel="noreferrer" />;
+          }
           if (/\.(aac|mp3|opus|wav)$/.test(href)) {
             return (
               <figure>
