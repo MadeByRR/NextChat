@@ -12,5 +12,11 @@
   "ai": {
     "binding": "AI"
   },
-  "keep_vars": true
+  "keep_vars": true,
+  "kv_namespaces": [
+    {
+      "binding": "NEXORA_FILES",
+      "id": "604f1d1f14a44cfaabe24f9381a96ab3"
+    }
+  ]
 }
