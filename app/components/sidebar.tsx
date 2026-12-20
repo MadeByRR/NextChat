@@ -242,6 +242,12 @@ export function SideBar(props: { className?: string }) {
             title="Szukaj rozmów"
             onClick={() => navigate(Path.SearchChat)}
           />
+          <IconButton
+            icon={<SettingsIcon />}
+            text={shouldNarrow ? undefined : "Programista"}
+            title="Programista Cloudflare"
+            onClick={() => window.location.assign("/api/nexora-dev")}
+          />
         </div>
         {!shouldNarrow && <div className={styles["ais-history-label"]}>Rozmowy</div>}
       </SideBarHeader>
