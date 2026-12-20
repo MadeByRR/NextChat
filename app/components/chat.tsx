@@ -1730,7 +1730,7 @@ function ChatContent() {
             >
               {session.messages.length === 0 && session.mask.context.length === 0 && accessStore.isAuthorized() && !isLoading ? (
                 <div className={styles["ais-welcome"]}>
-                  <span className={styles["ais-welcome-mark"]} aria-hidden="true">A</span>
+                  <span className={styles["ais-welcome-mark"]} aria-hidden="true">N</span>
                   <h1>Co dziś stworzymy?</h1>
                   <div className={styles["ais-suggestions"]}>
                     {["Pomóż mi coś napisać", "Wyjaśnij trudne zagadnienie", "Wygeneruj obraz: ", "Pomóż mi napisać kod"].map((prompt) => (
@@ -1984,7 +1984,7 @@ function ChatContent() {
                               </div>
                             )}
                             {!isUser && getMessageImages(message).map((image, index) => (
-                              <a key={"download-" + index} href={image} download={"AIS-" + (index + 1) + ".png"} style={{display:"inline-block",margin:"8px 8px 0 0",fontSize:"12px"}}>
+                              <a key={"download-" + index} href={image} download={"NexoraAI-" + (index + 1) + ".png"} style={{display:"inline-block",margin:"8px 8px 0 0",fontSize:"12px"}}>
                                 Pobierz obraz {index + 1}
                               </a>
                             ))}
@@ -2047,7 +2047,7 @@ function ChatContent() {
                   id="chat-input"
                   ref={inputRef}
                   className={styles["chat-input"]}
-                  placeholder="Napisz wiadomość do AIS…"
+                  placeholder="Napisz wiadomość do NexoraAI…"
                   onInput={(e) => onInput(e.currentTarget.value)}
                   value={userInput}
                   onKeyDown={onInputKeyDown}

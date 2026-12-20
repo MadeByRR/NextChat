@@ -221,8 +221,8 @@ export function SideBar(props: { className?: string }) {
   return (
     <SideBarContainer onDragStart={onDragStart} shouldNarrow={shouldNarrow} {...props}>
       <SideBarHeader
-        title="AIS"
-        logo={<span className={styles["ais-brand-mark"]}>A</span>}
+        title="NexoraAI"
+        logo={<span className={styles["ais-brand-mark"]}>N</span>}
         shouldNarrow={shouldNarrow}
       >
         <div className={styles["ais-navigation"]}>
