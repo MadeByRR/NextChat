@@ -111,7 +111,7 @@ import { ChatCommandPrefix, useChatCommand, useCommand } from "../command";
 import { prettyObject } from "../utils/format";
 import { ExportMessageModal } from "./exporter";
 import { useAllModels } from "../utils/hooks";
-import { ClientApi, MultimodalContent } from "../client/api";
+import { ClientApi, MultimodalContent, getHeaders } from "../client/api";
 import { createTTSPlayer } from "../utils/audio";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "../utils/ms_edge_tts";
 
@@ -542,7 +542,7 @@ export function ChatActions(props: {
   const isMobileScreen = useMobileScreen();
 
   useEffect(() => {
-    const show = isVisionModel(currentModel);
+    const show = currentModel.startsWith("gpt-6") || isVisionModel(currentModel);
     setShowUploadImage(show);
     if (!show) {
       props.setAttachImages([]);
@@ -1011,6 +1011,11 @@ function ChatContent() {
   const isMobileScreen = useMobileScreen();
   const navigate = useNavigate();
   const [attachImages, setAttachImages] = useState<string[]>([]);
+  const [attachFiles, setAttachFiles] = useState<{token:string; name:string; size:number}[]>([]);
+  const attachmentBusy = useRef(false);
+  useEffect(() => {
+    setAttachFiles([]);
+  }, [session.id, session.mask.modelConfig.model]);
   const [uploading, setUploading] = useState(false);
 
   // prompt hints
@@ -1082,7 +1087,11 @@ function ChatContent() {
   };
 
   const doSubmit = (userInput: string) => {
-    if (userInput.trim() === "" && isEmpty(attachImages)) return;
+    if (uploading || attachmentBusy.current) { showToast("Poczekaj na załączenie plików"); return; }
+    if (userInput.trim() === "" && isEmpty(attachImages) && !attachFiles.length) return;
+    if (attachFiles.length && !session.mask.modelConfig.model.startsWith("gpt-6")) {
+      showToast("Wybierz model GPT-6, aby odczytać dokumenty"); return;
+    }
     const matchCommand = chatCommands.match(userInput);
     if (matchCommand.matched) {
       setUserInput("");
@@ -1090,11 +1099,15 @@ function ChatContent() {
       matchCommand.invoke();
       return;
     }
+    const submitted = [userInput || (attachFiles.length ? "Przeanalizuj załączone pliki." : ""), ...attachFiles.map(f =>
+      "[Załącznik: " + f.name + "](/api/ais-responses?attachment=" + f.token + ")"
+    )].filter(Boolean).join("\n\n");
     setIsLoading(true);
     chatStore
-      .onUserInput(userInput, attachImages)
+      .onUserInput(submitted, attachImages)
       .then(() => setIsLoading(false));
     setAttachImages([]);
+    setAttachFiles([]);
     chatStore.setLastInput(userInput);
     setUserInput("");
     setPromptHints([]);
@@ -1486,103 +1499,73 @@ function ChatContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handlePaste = useCallback(
-    async (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-      const currentModel = chatStore.currentSession().mask.modelConfig.model;
-      if (!isVisionModel(currentModel)) {
-        return;
-      }
-      const items = (event.clipboardData || window.clipboardData).items;
-      for (const item of items) {
-        if (item.kind === "file" && item.type.startsWith("image/")) {
-          event.preventDefault();
-          const file = item.getAsFile();
-          if (file) {
-            const images: string[] = [];
-            images.push(...attachImages);
-            images.push(
-              ...(await new Promise<string[]>((res, rej) => {
-                setUploading(true);
-                const imagesData: string[] = [];
-                uploadImageRemote(file)
-                  .then((dataUrl) => {
-                    imagesData.push(dataUrl);
-                    setUploading(false);
-                    res(imagesData);
-                  })
-                  .catch((e) => {
-                    setUploading(false);
-                    rej(e);
-                  });
-              })),
-            );
-            const imagesLength = images.length;
-
-            if (imagesLength > 3) {
-              images.splice(3, imagesLength - 3);
-            }
-            setAttachImages(images);
-          }
+  async function addSelectedFiles(selected: File[]) {
+    if (attachmentBusy.current) return;
+    const current = chatStore.currentSession();
+    const startModel = current.mask.modelConfig.model;
+    const isNexora = startModel.startsWith("gpt-6");
+    const startSession = current.id;
+    const sameSession = () => chatStore.currentSession().id === startSession &&
+      chatStore.currentSession().mask.modelConfig.model === startModel;
+    attachmentBusy.current = true;
+    setUploading(true);
+    const images = [...attachImages], docs = [...attachFiles];
+    let bytes = docs.reduce((sum, f) => sum + f.size, 0);
+    try {
+      for (const file of selected) {
+        if (!sameSession()) break;
+        if (images.length + docs.length >= 5) { showToast("Maksymalnie 5 załączników"); break; }
+        if (/^image\//.test(file.type) || /\.(png|jpe?g|webp|heic|heif)$/i.test(file.name)) {
+          if (images.length >= 3) { showToast("Maksymalnie 3 zdjęcia w wiadomości"); continue; }
+          if (file.size > 10 * 1024 * 1024) { showToast("Zdjęcie przekracza 10 MB"); continue; }
+          try { images.push(await uploadImageRemote(file)); } catch { showToast("Nie udało się dodać zdjęcia " + file.name); }
+          if (sameSession()) setAttachImages([...images]);
+          continue;
         }
+        if (!isNexora) {
+          if (/\.(txt|md|csv|json)$/i.test(file.name)) {
+            if (file.size > 100000) { showToast("Plik tekstowy przekracza 100 KB"); continue; }
+            try { const value = await file.text(); if (sameSession()) setUserInput(prev => prev + "\n\n[Załącznik: " + file.name + "]\n" + value); }
+            catch { showToast("Nie udało się odczytać pliku"); }
+          } else showToast("Dokumenty są dostępne w modelach GPT-6");
+          continue;
+        }
+        if (!file.size || bytes + file.size > 10 * 1024 * 1024) { showToast("Dokumenty mogą mieć łącznie maksymalnie 10 MB"); continue; }
+        try {
+          const headers = new Headers(getHeaders());
+          headers.set("Content-Type","application/octet-stream");
+          headers.set("x-nexora-upload","1");
+          headers.set("x-nexora-filename",encodeURIComponent(file.name));
+          const response = await globalThis.fetch("/api/ais-responses",{method:"POST",headers,body:file,signal:AbortSignal.timeout(60000)});
+          const result = await response.json();
+          if (!response.ok || !/^[a-f0-9]{64}$/.test(result.token || "") || typeof result.name !== "string") {
+            throw new Error(result?.error?.message || "Nie udało się dodać pliku");
+          }
+          docs.push({token:result.token,name:result.name,size:file.size}); bytes += file.size;
+          if (sameSession()) setAttachFiles([...docs]);
+        } catch (e) { showToast(e instanceof Error ? e.message : "Nie udało się dodać pliku"); }
       }
-    },
-    [attachImages, chatStore],
-  );
+    } finally { attachmentBusy.current = false; setUploading(false); }
+  }
 
-  async function uploadImage() {
-    const images: string[] = [];
-    images.push(...attachImages);
+  function handlePaste(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const currentModel=chatStore.currentSession().mask.modelConfig.model;
+    if(!currentModel.startsWith("gpt-6")&&!isVisionModel(currentModel)) return;
+    const files=Array.from(event.clipboardData.files);
+    if(files.length){event.preventDefault();void addSelectedFiles(files);}
+  }
 
-    images.push(
-      ...(await new Promise<string[]>((res, rej) => {
-        const fileInput = document.createElement("input");
-        fileInput.type = "file";
-        fileInput.accept =
-          "image/png, image/jpeg, image/webp, image/heic, image/heif,.txt,.md,.csv,.json";
-        fileInput.multiple = true;
-        fileInput.onchange = async (event: any) => {
-          setUploading(true);
-          const chosen: File[] = Array.from(event.target.files);
-          const files: File[] = [];
-          for (const file of chosen.slice(0, 3)) {
-            if (/\.(txt|md|csv|json)$/i.test(file.name)) {
-              if (file.size > 100000) { showToast("Plik tekstowy przekracza 100 KB"); continue; }
-              try {
-                const value = await file.text();
-                setUserInput(prev => prev + "\n\n[Załącznik: " + file.name + "]\n" + value);
-              } catch { showToast("Nie udało się odczytać pliku"); }
-            } else { files.push(file); }
-          }
-          if (!files.length) { setUploading(false); res([]); return; }
-          const imagesData: string[] = [];
-          for (let i = 0; i < files.length; i++) {
-            const file = files[i];
-            uploadImageRemote(file)
-              .then((dataUrl) => {
-                imagesData.push(dataUrl);
-                if (
-                  imagesData.length === 3 ||
-                  imagesData.length === files.length
-                ) {
-                  setUploading(false);
-                  res(imagesData);
-                }
-              })
-              .catch((e) => {
-                setUploading(false);
-                rej(e);
-              });
-          }
-        };
-        fileInput.click();
-      })),
-    );
-
-    const imagesLength = images.length;
-    if (imagesLength > 3) {
-      images.splice(3, imagesLength - 3);
-    }
-    setAttachImages(images);
+  function uploadImage() {
+    if(attachmentBusy.current) return;
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    const currentModel=chatStore.currentSession().mask.modelConfig.model;
+    fileInput.accept = currentModel.startsWith("gpt-6")
+      ? "image/png,image/jpeg,image/webp,image/heic,image/heif,.pdf,.doc,.docx,.odt,.rtf,.xls,.xlsx,.ppt,.pptx,.csv,.tsv,.txt,.md,.json,.jsonc,.xml,.html,.css,.js,.mjs,.ts,.tsx,.jsx,.py,.sql,.yaml,.yml,.toml,.log,.conf,.ini,.c,.cpp,.h,.swift,.java,.kt,.go,.rs,.php,.rb,.sh"
+      : "image/png,image/jpeg,image/webp,image/heic,image/heif,.txt,.md,.csv,.json";
+    fileInput.multiple = true;
+    fileInput.onchange = () => { if(fileInput.files?.length) void addSelectedFiles(Array.from(fileInput.files)); };
+    fileInput.click();
   }
 
   // 快捷键 shortcut keys
@@ -2036,7 +2019,19 @@ function ChatContent() {
                 setUserInput={setUserInput}
                 setShowChatSidePanel={setShowChatSidePanel}
               />
+              {attachFiles.length > 0 && (
+                <div aria-label="Załączone dokumenty" style={{display:"flex",flexWrap:"wrap",gap:6,padding:"6px 12px"}}>
+                  {attachFiles.map(f => (
+                    <div key={f.token} style={{display:"flex",alignItems:"center",gap:8,maxWidth:"100%",padding:"7px 10px",border:"1px solid var(--border-in-light)",borderRadius:10}}>
+                      <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>📎 {f.name} <small>({Math.max(1,Math.ceil(f.size/1024))} KB)</small></span>
+                      <button type="button" aria-label={"Usuń "+f.name} disabled={uploading} onClick={() => setAttachFiles(prev=>prev.filter(x=>x.token!==f.token))} style={{border:0,background:"transparent",color:"inherit",cursor:"pointer"}}>×</button>
+                    </div>
+                  ))}
+                </div>
+              )}
               <label
+                onDragOver={e=>{if(e.dataTransfer.types.includes("Files"))e.preventDefault();}}
+                onDrop={e=>{if(e.dataTransfer.files.length){e.preventDefault();void addSelectedFiles(Array.from(e.dataTransfer.files));}}}
                 className={clsx(styles["chat-input-panel-inner"], {
                   [styles["chat-input-panel-inner-attach"]]:
                     attachImages.length !== 0,
