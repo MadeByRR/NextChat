@@ -1,5 +1,4 @@
 import type { NextRequest } from "next/server";
-import handler from "./engine.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,5 +13,5 @@ function environment() {
     OPENAI_API_KEY: (process.env.OPENAI_API_KEY || "").split(",")[0].trim(),
   };
 }
-export async function GET(req: NextRequest) { return handler.fetch(req, environment()); }
-export async function POST(req: NextRequest) { return handler.fetch(req, environment()); }
+export async function GET(req: NextRequest) { const {default:handler}=await import("./engine.mjs"); return handler.fetch(req, environment()); }
+export async function POST(req: NextRequest) { const {default:handler}=await import("./engine.mjs"); return handler.fetch(req, environment()); }
