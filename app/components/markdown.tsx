@@ -291,6 +291,9 @@ function MarkdownContentInner(props: { content: string }) {
         p: (pProps) => <p {...pProps} dir="auto" />,
         a: (aProps) => {
           const href = aProps.href || "";
+          if (/^\/api\/ais-responses\?attachment=[a-f0-9]{64}$/.test(href)) {
+            return <span style={{display:"inline-block",border:"1px solid var(--border-in-light)",borderRadius:8,padding:"3px 8px"}}>📎 {aProps.children}</span>;
+          }
           if (/^\/api\/ais-responses\?download=[a-f0-9]{64}$/.test(href)) {
             return <a {...aProps} target="_self" download rel="noreferrer" />;
           }
